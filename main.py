@@ -128,7 +128,16 @@ def randevu_ekle():
 
         tarih = input("Tarih (GG.AA.YYYY): ").strip()
         saat = input("Saat (SS:DD): ").strip()
-        tarih_saat_kontrol(tarih, saat)
+
+        randevu_zamani = tarih_saat_kontrol(tarih, saat)
+
+        if randevu_zamani < datetime.now():
+            print("Gecmis tarih veya saate randevu verilemez.")
+            return
+
+        if randevu_zamani.hour < 9 or randevu_zamani.hour >= 18:
+            print("Randevular 09:00 ile 18:00 arasinda olmalidir.")
+            return
 
         if cakisma_kontrol(tarih, saat):
             print("Bu saat araliginda aktif bir randevu var!")
