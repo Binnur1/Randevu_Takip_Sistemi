@@ -1,312 +1,230 @@
-
 import json
 import os
-from datetime import datetime, timedelta
 import numpy as np
 import pandas as pd
 
-JSON_DOSYASI = "randevular.json"
+DOSYA = "randevular.json"
 
-hizmetler = {
-    "1": {"ad": "Masaj", "fiyat": 500, "maliyet": 250},
-    "2": {"ad": "Cilt Bakimi", "fiyat": 700, "maliyet": 350},
-    "3": {"ad": "Fizik Tedavi", "fiyat": 600, "maliyet": 300},
-    "4": {"ad": "Spa", "fiyat": 800, "maliyet": 400}
+HIZMET_FIYAT = {
+    "Masaj": 1200,
+    "Pilates": 800,
+    "Sauna": 600,
+    "Cilt Bakimi": 1500
 }
 
-randevular = []
+HIZMET_MALIYET = {
+    "Masaj": 400,
+    "Pilates": 250,
+    "Sauna": 150,
+    "Cilt Bakimi": 500
+}
 
 
-class Randevu:
-    def __init__(self, ad, tarih, saat, hizmet, fiyat, maliyet, durum="Aktif"):
-        self.ad = ad
+class Kayit:
+    def __init__(self, kayit_id, tarih, saat, durum="Aktif"):
+        self.kayit_id = kayit_id
         self.tarih = tarih
         self.saat = saat
-        self.hizmet = hizmet
-        self.fiyat = fiyat
-        self.maliyet = maliyet
         self.durum = durum
 
-    def sozluk(self):
-        return vars(self)
+
+class Randevu(Kayit):
+    def __init__(self, kayit_id, musteri, tarih, saat, hizmet, durum="Aktif"):
+        super().__init__(kayit_id, tarih, saat, durum)
+        self.musteri = musteri
+        self.hizmet = hizmet
+
+    def sozluk_yap(self):
+        return {
+            "id": self.kayit_id,
+            "musteri": self.musteri,
+            "tarih": self.tarih,
+            "saat": self.saat,
+            "hizmet": self.hizmet,
+            "durum": self.durum
+        }
 
 
-class StandartRandevu(Randevu):
-    pass
-
-
-def json_kaydet():
-    with open(JSON_DOSYASI, "w", encoding="utf-8") as dosya:
-        json.dump([r.sozluk() for r in randevular], dosya, ensure_ascii=False, indent=4)
-
-
-def json_yukle():
-    global randevular
-
-    if not os.path.exists(JSON_DOSYASI):
-        ornek_kayit_olustur()
-        json_kaydet()
-        return
-
+def yukle():
+    if not os.path.exists(DOSYA):
+        return []
     try:
-        with open(JSON_DOSYASI, "r", encoding="utf-8") as dosya:
-            veriler = json.load(dosya)
-
-        randevular = [
-            StandartRandevu(
-                v["ad"], v["tarih"], v["saat"], v["hizmet"],
-                v["fiyat"], v.get("maliyet", 0), v.get("durum", "Aktif")
-            )
-            for v in veriler
-        ]
-    except (json.JSONDecodeError, KeyError, TypeError, ValueError):
+        dosya = open(DOSYA, "r", encoding="utf-8")
+        veri = json.load(dosya)
+        dosya.close()
+        liste = []
+        for k in veri:
+            r = Randevu(k["id"], k["musteri"], k["tarih"], k["saat"], k["hizmet"], k["durum"])
+            liste.append(r)
+        return liste
+    except Exception:
         print("JSON dosyasi okunamadi.")
-        randevular = []
+        return []
 
 
-def ornek_kayit_olustur():
-    isimler = [
-        "Ahmet Yilmaz", "Ayse Demir", "Mehmet Kaya", "Fatma Celik",
-        "Ali Yildiz", "Zeynep Acar", "Mustafa Sahin", "Elif Kurt",
-        "Emre Arslan", "Merve Dogan", "Can Ozdemir", "Ece Polat",
-        "Burak Koc", "Deniz Aslan", "Selin Yavuz", "Onur Gunes",
-        "Seda Aksoy", "Murat Tas", "Buse Kaplan", "Kerem Eren"
-    ]
-
-    liste = list(hizmetler.values())
-    bugun = datetime.now().date()
-
-    for i, isim in enumerate(isimler):
-        gun = bugun - timedelta(days=20 - i) if i < 10 else bugun + timedelta(days=i - 9)
-        h = liste[i % len(liste)]
-        durum = "Tamamlandi" if i < 10 else "Aktif"
-
-        randevular.append(StandartRandevu(
-            isim, gun.strftime("%d.%m.%Y"),
-            f"{9 + i % 8:02d}:00", h["ad"],
-            h["fiyat"], h["maliyet"], durum
-        ))
-
-
-def menu_goster():
-    print("\n====== RANDEVU TAKIP SISTEMI ======")
-    print("1 - Randevu Ekle")
-    print("2 - Randevulari Listele")
-    print("3 - Randevu Ara")
-    print("4 - Randevu Iptal Et")
-    print("5 - Randevuyu Tamamla")
-    print("6 - Gelir ve Kar Hesapla")
-    print("7 - NumPy Ortalama Ucret")
-    print("8 - Pandas Hizmet Raporu")
-    print("0 - Cikis")
-
-
-def tarih_saat_kontrol(tarih, saat):
-    return datetime.strptime(tarih + " " + saat, "%d.%m.%Y %H:%M")
-
-
-def cakisma_kontrol(tarih, saat):
-    baslangic = tarih_saat_kontrol(tarih, saat)
-    bitis = baslangic + timedelta(hours=1)
-
-    for r in randevular:
-        if r.durum == "Aktif":
-            mevcut = tarih_saat_kontrol(r.tarih, r.saat)
-            if baslangic < mevcut + timedelta(hours=1) and mevcut < bitis:
-                return True
-    return False
-
-
-def randevu_ekle():
-    print("\nRANDEVU EKLE")
-
+def kaydet(liste):
     try:
-        ad = input("Musteri adi: ").strip()
-        if not ad:
-            print("Musteri adi bos birakilamaz.")
-            return
-
-        tarih = input("Tarih (GG.AA.YYYY): ").strip()
-        saat = input("Saat (SS:DD): ").strip()
-
-        randevu_zamani = tarih_saat_kontrol(tarih, saat)
-
-        if randevu_zamani < datetime.now():
-            print("Gecmis tarih veya saate randevu verilemez.")
-            return
-
-        if randevu_zamani.hour < 9 or randevu_zamani.hour >= 18:
-            print("Randevular 09:00 ile 18:00 arasinda olmalidir.")
-            return
-
-        if cakisma_kontrol(tarih, saat):
-            print("Bu saat araliginda aktif bir randevu var!")
-            return
-
-        for no, h in hizmetler.items():
-            print(no, "-", h["ad"], "-", h["fiyat"], "TL")
-
-        secim = input("Hizmet seciniz: ")
-        if secim not in hizmetler:
-            print("Gecersiz hizmet secimi!")
-            return
-
-        h = hizmetler[secim]
-        randevular.append(StandartRandevu(
-            ad, tarih, saat, h["ad"], h["fiyat"], h["maliyet"]
-        ))
-        json_kaydet()
-        print("Randevu basariyla eklendi!")
-
-    except ValueError:
-        print("Tarih veya saat formati hatali!")
+        kayitlar = []
+        for r in liste:
+            kayitlar.append(r.sozluk_yap())
+        dosya = open(DOSYA, "w", encoding="utf-8")
+        json.dump(kayitlar, dosya, ensure_ascii=False, indent=2)
+        dosya.close()
+    except Exception:
+        print("JSON dosyasina kaydedilemedi.")
 
 
-def randevulari_listele():
-    print("\nRANDEVU LISTESI")
+def ekle(liste):
+    musteri = input("Musteri adi: ").strip()
+    tarih = input("Tarih (YYYY-AA-GG): ").strip()
+    saat = input("Saat (SS:DD): ").strip()
 
-    if not randevular:
-        print("Kayitli randevu yok.")
+    if musteri == "" or len(tarih) != 10 or len(saat) != 5:
+        print("Bilgiler eksik veya format hatali.")
         return
 
-    for i, r in enumerate(randevular, 1):
-        print(f"\nRandevu No: {i}")
-        print("Musteri:", r.ad)
-        print("Tarih:", r.tarih)
-        print("Saat:", r.saat)
-        print("Hizmet:", r.hizmet)
-        print("Fiyat:", r.fiyat, "TL")
-        print("Durum:", r.durum)
+    hizmetler = ["Masaj", "Pilates", "Sauna", "Cilt Bakimi"]
+    sira = 1
+    for h in hizmetler:
+        print(str(sira) + ". " + h + " (" + str(HIZMET_FIYAT[h]) + " TL)")
+        sira = sira + 1
+
+    try:
+        secim = int(input("Hizmet no: "))
+        hizmet = hizmetler[secim - 1]
+    except Exception:
+        print("Hatali hizmet secimi.")
+        return
+
+    for r in liste:
+        if r.tarih == tarih and r.saat == saat and r.durum == "Aktif":
+            print("Bu tarih ve saatte zaten aktif randevu var!")
+            return
+
+    en_buyuk_id = 0
+    for r in liste:
+        if r.kayit_id > en_buyuk_id:
+            en_buyuk_id = r.kayit_id
+    yeni_id = en_buyuk_id + 1
+
+    yeni = Randevu(yeni_id, musteri, tarih, saat, hizmet, "Aktif")
+    liste.append(yeni)
+    kaydet(liste)
+    print("Randevu eklendi. ID:", yeni_id)
 
 
-def randevu_ara():
-    aranan = input("Aranacak musteri adi: ").strip().casefold()
+def listele(liste):
+    if len(liste) == 0:
+        print("Kayit yok.")
+        return
+    for r in liste:
+        print("ID:", r.kayit_id, "|", r.musteri, "|", r.tarih, r.saat, "|", r.hizmet, "|", r.durum)
+
+
+def ara(liste):
+    aranan = input("Aranan musteri adi: ").strip().lower()
     bulundu = False
-
-    for r in randevular:
-        if aranan and aranan in r.ad.casefold():
-            print("\nMusteri:", r.ad, "| Tarih:", r.tarih)
-            print("Saat:", r.saat, "| Hizmet:", r.hizmet)
-            print("Fiyat:", r.fiyat, "TL | Durum:", r.durum)
+    for r in liste:
+        if aranan in r.musteri.lower():
+            print("ID:", r.kayit_id, "|", r.musteri, "|", r.tarih, r.saat, "|", r.hizmet, "|", r.durum)
             bulundu = True
-
     if not bulundu:
         print("Randevu bulunamadi.")
 
 
-def randevu_iptal_et():
-    randevulari_listele()
-
+def iptal_et(liste):
     try:
-        no = int(input("\nIptal edilecek randevu numarasi: "))
-        if 1 <= no <= len(randevular):
-            silinen = randevular.pop(no - 1)
-            json_kaydet()
-            print(silinen.ad, "isimli musterinin randevusu iptal edildi.")
-        else:
-            print("Gecersiz randevu numarasi!")
+        rid = int(input("Iptal edilecek ID: "))
     except ValueError:
-        print("Lutfen sayi giriniz!")
+        print("Lutfen sayi girin.")
+        return
+    for r in liste:
+        if r.kayit_id == rid:
+            r.durum = "Iptal"
+            kaydet(liste)
+            print("Randevu iptal edildi.")
+            return
+    print("ID bulunamadi.")
 
 
-def randevu_tamamla():
-    randevulari_listele()
-
+def tamamla(liste):
     try:
-        no = int(input("\nTamamlanan randevu numarasi: "))
-        if 1 <= no <= len(randevular):
-            r = randevular[no - 1]
-            if r.durum == "Aktif":
-                r.durum = "Tamamlandi"
-                json_kaydet()
-                print("Randevu tamamlandi!")
-            else:
-                print("Bu randevu zaten tamamlanmis.")
-        else:
-            print("Gecersiz numara!")
+        rid = int(input("Tamamlanacak ID: "))
     except ValueError:
-        print("Lutfen sayi giriniz!")
+        print("Lutfen sayi girin.")
+        return
+    for r in liste:
+        if r.kayit_id == rid:
+            r.durum = "Tamamlandi"
+            kaydet(liste)
+            print("Randevu tamamlandi.")
+            return
+    print("ID bulunamadi.")
 
 
-def gelir_kar_hesapla():
-    tamamlananlar = [r for r in randevular if r.durum == "Tamamlandi"]
+def gelir_kar(liste):
+    hizmet_sutunu = []
+    gelir_sutunu = []
+    kar_sutunu = []
 
-    if not tamamlananlar:
+    for r in liste:
+        if r.durum == "Tamamlandi":
+            gelir = HIZMET_FIYAT[r.hizmet]
+            maliyet = HIZMET_MALIYET[r.hizmet]
+            kar = gelir - maliyet
+            hizmet_sutunu.append(r.hizmet)
+            gelir_sutunu.append(gelir)
+            kar_sutunu.append(kar)
+
+    if len(gelir_sutunu) == 0:
         print("Tamamlanmis randevu yok.")
         return
 
-    gelir = sum(r.fiyat for r in tamamlananlar)
-    maliyet = sum(r.maliyet for r in tamamlananlar)
-    kar = gelir - maliyet
-    yuzde = kar / gelir * 100 if gelir else 0
+    gelir_dizi = np.array(gelir_sutunu)
+    kar_dizi = np.array(kar_sutunu)
 
-    print("\nGELIR VE KAR RAPORU")
-    print("Tamamlanan hizmet:", len(tamamlananlar))
-    print("Toplam gelir:", gelir, "TL")
-    print("Toplam maliyet:", maliyet, "TL")
-    print("Toplam kar:", kar, "TL")
-    print("Kar yuzdesi: %", round(yuzde, 2))
+    toplam_gelir = np.sum(gelir_dizi)
+    toplam_kar = np.sum(kar_dizi)
+    ortalama_ucret = np.mean(gelir_dizi)
+    kar_yuzdesi = (toplam_kar / toplam_gelir) * 100
 
+    tablo = pd.DataFrame({
+        "Hizmet": hizmet_sutunu,
+        "Gelir": gelir_sutunu,
+        "Kar": kar_sutunu
+    })
 
-def numpy_ortalama():
-    fiyatlar = [r.fiyat for r in randevular if r.durum == "Tamamlandi"]
-
-    if fiyatlar:
-        print("Tamamlanan hizmetlerin ortalama ucreti:",
-              round(float(np.mean(fiyatlar)), 2), "TL")
-    else:
-        print("Ortalama hesaplamak icin tamamlanmis randevu yok.")
-
-
-def pandas_rapor():
-    tamamlananlar = [r for r in randevular if r.durum == "Tamamlandi"]
-
-    if not tamamlananlar:
-        print("Rapor icin tamamlanmis randevu yok.")
-        return
-
-    veriler = [{
-        "Hizmet": r.hizmet,
-        "Gelir": r.fiyat,
-        "Kar": r.fiyat - r.maliyet
-    } for r in tamamlananlar]
-
-    tablo = pd.DataFrame(veriler)
-    rapor = tablo.groupby("Hizmet").agg(
-        Tamamlanan_Randevu=("Hizmet", "count"),
-        Toplam_Gelir=("Gelir", "sum"),
-        Toplam_Kar=("Kar", "sum")
-    )
-
-    print("\nPANDAS HIZMET RAPORU")
-    print(rapor.to_string())
+    print("\nHizmetlere Gore Ozet:")
+    print(tablo.groupby("Hizmet").agg({"Gelir": ["count", "sum"], "Kar": "sum"}))
+    print("\nToplam Gelir:", toplam_gelir, "TL")
+    print("Toplam Kar:", toplam_kar, "TL")
+    print("Kar Yuzdesi: %", round(kar_yuzdesi, 2))
+    print("Ortalama Hizmet Ucreti (NumPy):", round(ortalama_ucret, 2), "TL")
 
 
-json_yukle()
+def main():
+    randevular = yukle()
+    while True:
+        print("\n1-Ekle  2-Listele  3-Ara  4-Iptal  5-Tamamla  6-Gelir/Kar  0-Cikis")
+        secim = input("Seciminiz: ").strip()
+        if secim == "1":
+            ekle(randevular)
+        elif secim == "2":
+            listele(randevular)
+        elif secim == "3":
+            ara(randevular)
+        elif secim == "4":
+            iptal_et(randevular)
+        elif secim == "5":
+            tamamla(randevular)
+        elif secim == "6":
+            gelir_kar(randevular)
+        elif secim == "0":
+            kaydet(randevular)
+            break
+        else:
+            print("Gecersiz secim.")
 
-while True:
-    menu_goster()
-    secim = input("Seciminiz: ").strip()
 
-    if secim == "1":
-        randevu_ekle()
-    elif secim == "2":
-        randevulari_listele()
-    elif secim == "3":
-        randevu_ara()
-    elif secim == "4":
-        randevu_iptal_et()
-    elif secim == "5":
-        randevu_tamamla()
-    elif secim == "6":
-        gelir_kar_hesapla()
-    elif secim == "7":
-        numpy_ortalama()
-    elif secim == "8":
-        pandas_rapor()
-    elif secim == "0":
-        json_kaydet()
-        print("Kayitlar kaydedildi. Program kapatiliyor.")
-        break
-    else:
-        print("Hatali secim yaptiniz!")
+if __name__ == "__main__":
+    main()
